@@ -121,10 +121,11 @@ export async function datKhoaWeb(fd) {
   if (!user.owner) back('?loi=owner');
   const bat = fd.get('bat') === '1';
   const thong_bao = String(fd.get('thong_bao') || '').trim().slice(0, 200);
-  await supabaseAdmin().from('cau_hinh').upsert({ khoa: 'khoa_web', gia_tri: { bat, thong_bao }, updated_at: new Date().toISOString() });
+  const che_do = fd.get('che_do') === 'quan_tri' ? 'quan_tri' : 'toan_bo';
+  await supabaseAdmin().from('cau_hinh').upsert({ khoa: 'khoa_web', gia_tri: { bat, che_do, thong_bao }, updated_at: new Date().toISOString() });
   xoaCacheKhoa();
-  await ghiLog(user, bat ? 'web.khoa' : 'web.mo', thong_bao);
-  back('?ok=' + (bat ? 'web_khoa' : 'web_mo'));
+  await ghiLog(user, bat ? 'web.khoa' : 'web.mo', bat ? `${che_do === 'quan_tri' ? 'Chỉ khoá trang quản trị' : 'Khoá toàn bộ'}${thong_bao ? ' · ' + thong_bao : ''}` : '');
+  back('?ok=' + (bat ? (che_do === 'quan_tri' ? 'web_khoa_qt' : 'web_khoa') : 'web_mo'));
 }
 
 // Tự đổi mật khẩu (mọi tài khoản)

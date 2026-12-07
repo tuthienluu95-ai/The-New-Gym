@@ -13,7 +13,7 @@ async function manHinhKhoa() {
   const path = headers().get('x-tng-path') || '';
   if (path.startsWith('/admin') || path.startsWith('/api')) return null;
   const khoa = await docKhoaWeb();
-  if (!khoa.bat) return null;
+  if (!khoa.bat || khoa.che_do === 'quan_tri') return null; // chỉ khoá quản trị: trang nhân viên vẫn mở
   const user = await getUser();
   if (user?.owner) return null;
   return (

@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 const OK = {
   tao: 'Đã tạo tài khoản.', sua: 'Đã lưu quyền.', mk: 'Đã đặt mật khẩu mới, các phiên cũ đã bị đăng xuất.',
   khoa: 'Đã khoá tài khoản và đăng xuất khỏi mọi thiết bị.', mo: 'Đã mở khoá tài khoản.', phien: 'Đã đăng xuất tài khoản này khỏi mọi thiết bị.',
-  web_khoa: 'Đã KHOÁ toàn bộ web. Chỉ chủ hệ thống vào được.', web_mo: 'Đã mở lại web.',
+  web_khoa: 'Đã KHOÁ toàn bộ web. Chỉ chủ hệ thống vào được.', web_khoa_qt: 'Đã khoá trang quản trị. Nhân viên vẫn chấm công bình thường.', web_mo: 'Đã mở lại web.',
 };
 const LOI = {
   ten: 'Tên đăng nhập chỉ gồm chữ thường không dấu, số, dấu chấm, gạch; dài 3–32 ký tự.',
@@ -64,12 +64,12 @@ export default async function QuanTriPage({ searchParams }) {
 
       {user.owner && (
         <div className="card" style={khoa.bat ? { borderColor: '#E0567A' } : undefined}>
-          <h2 style={{ marginTop: 0 }}>{khoa.bat ? '🔒 Web đang KHOÁ' : 'Khoá web'}</h2>
-          <p className="muted">Khi khoá: toàn bộ trang quản trị, trang quét QR chấm công, lịch sử nhân viên và bảng hiển thị đều tạm dừng. Chỉ chủ hệ thống đăng nhập được để mở lại.</p>
+          <h2 style={{ marginTop: 0 }}>{khoa.bat ? (khoa.che_do === 'quan_tri' ? '🔒 Đang khoá TRANG QUẢN TRỊ (chấm công vẫn chạy)' : '🔒 Web đang KHOÁ TOÀN BỘ') : 'Khoá web'}</h2>
+          <p className="muted"><b>Khoá toàn bộ</b> (khi có sự cố / nghi lộ dữ liệu): trang quản trị, quét QR chấm công, lịch sử nhân viên đều dừng — chấm công trong lúc khoá KHÔNG được ghi.<br /><b>Chỉ khoá trang quản trị</b>: tài khoản quản lý không vào được, nhân viên vẫn quét QR chấm công và xem lịch sử bình thường, dữ liệu ghi đủ.<br />Chỉ chủ hệ thống đăng nhập được để mở lại.</p>
           <form action={datKhoaWeb} className="form-grid">
             <input type="hidden" name="bat" value={khoa.bat ? '0' : '1'} />
             {!khoa.bat && <div><label>Thông báo hiển thị (tuỳ chọn)</label><input name="thong_bao" maxLength={200} placeholder="vd: Bảo trì đến 14:00" /></div>}
-            <NutKhoaWeb dangKhoa={khoa.bat} />
+            {khoa.bat ? <NutKhoaWeb dangKhoa /> : <div className="row-actions"><NutKhoaWeb cheDo="quan_tri" /><NutKhoaWeb cheDo="toan_bo" /></div>}
           </form>
           {khoa.bat && khoa.thong_bao && <p className="muted" style={{ marginBottom: 0 }}>Thông báo đang hiện: “{khoa.thong_bao}”</p>}
         </div>

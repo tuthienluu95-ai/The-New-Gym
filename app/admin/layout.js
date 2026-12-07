@@ -75,7 +75,7 @@ export default async function AdminLayout({ children }) {
           <Topbar initialCount={canXuLy} who={{ ho_ten: user.ho_ten, ten: user.ten, owner: user.owner }} />
         </header>
         {khoa.bat && (
-          <a href="/admin/quan-tri" className="khoa-banner">🔒 Web đang KHOÁ — nhân viên và trang quét QR đang bị chặn. Bấm để mở lại.</a>
+          <a href="/admin/quan-tri" className="khoa-banner">{khoa.che_do === 'quan_tri' ? '🔒 Đang khoá TRANG QUẢN TRỊ — nhân viên vẫn chấm công bình thường. Bấm để mở lại.' : '🔒 Web đang KHOÁ TOÀN BỘ — nhân viên và trang quét QR đang bị chặn. Bấm để mở lại.'}</a>
         )}
         <main className="wrap2">{children}</main>
       </div>
