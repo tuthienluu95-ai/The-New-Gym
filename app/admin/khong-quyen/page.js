@@ -13,7 +13,8 @@ export default async function KhongQuyen({ searchParams }) {
         ? <p className="muted" style={{ margin: 0 }}>Dữ liệu này thuộc club bạn không phụ trách.</p>
         : <p className="muted" style={{ margin: 0 }}>Tài khoản của bạn chưa được cấp quyền{q && TEN_QUYEN[q] ? <> “<b>{TEN_QUYEN[q]}</b>”</> : ''}.</p>}
       <p className="muted" style={{ margin: 0 }}>Nếu cần, hãy liên hệ quản trị viên để được cấp thêm quyền.</p>
-      <div><a className="btn" href="/admin">Về trang chính</a></div>
+      <div className="row-actions"><a className="btn" href="/admin">Về trang chính</a>
+        <form method="post" action="/api/admin/logout" style={{ margin: 0 }}><button className="btn">Đăng xuất</button></form></div>
     </div>
   );
 }

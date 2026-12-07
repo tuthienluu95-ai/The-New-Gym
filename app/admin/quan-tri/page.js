@@ -3,6 +3,7 @@ import { requirePerm, docKhoaWeb } from '../../../lib/guard';
 import { TEN_QUYEN, TAT_CA_QUYEN } from '../../../lib/quyen';
 import { taoTaiKhoan, suaQuyen, datMatKhau, khoaTaiKhoan, dangXuatMoiNoi, datKhoaWeb } from './actions';
 import QuyenForm from './QuyenForm';
+import NutKhoaWeb from './NutKhoaWeb';
 import Drawer from '../_shell/Drawer';
 
 export const dynamic = 'force-dynamic';
@@ -68,7 +69,7 @@ export default async function QuanTriPage({ searchParams }) {
           <form action={datKhoaWeb} className="form-grid">
             <input type="hidden" name="bat" value={khoa.bat ? '0' : '1'} />
             {!khoa.bat && <div><label>Thông báo hiển thị (tuỳ chọn)</label><input name="thong_bao" maxLength={200} placeholder="vd: Bảo trì đến 14:00" /></div>}
-            <button className={'btn ' + (khoa.bat ? 'primary' : 'danger')}>{khoa.bat ? 'Mở lại web' : 'Khoá toàn bộ web'}</button>
+            <NutKhoaWeb dangKhoa={khoa.bat} />
           </form>
           {khoa.bat && khoa.thong_bao && <p className="muted" style={{ marginBottom: 0 }}>Thông báo đang hiện: “{khoa.thong_bao}”</p>}
         </div>

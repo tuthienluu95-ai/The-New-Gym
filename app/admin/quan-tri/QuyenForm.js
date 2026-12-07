@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { NHOM_QUYEN, MAU_VAI_TRO } from '../../../lib/quyen';
+import { NHOM_QUYEN, MAU_VAI_TRO, TAT_CA_QUYEN } from '../../../lib/quyen';
 
 // Ô tick quyền + chọn club. `choPhep` = quyền người đang thao tác được cấp (null = tất cả).
 export default function QuyenForm({ quyen = [], tatCaClub = false, clubs = [], dsClub = [], choPhep = null, choTatCaClub = true, owner = false, choOwner = false }) {
@@ -8,7 +8,13 @@ export default function QuyenForm({ quyen = [], tatCaClub = false, clubs = [], d
   const [all, setAll] = useState(!!tatCaClub);
   const [laOwner, setLaOwner] = useState(!!owner);
   const duoc = (k) => !choPhep || choPhep.includes(k);
-  const bat = (k, v) => { const s = new Set(sel); v ? s.add(k) : s.delete(k); setSel(s); };
+  // tick quyền thao tác -> tự tick "xem" cùng mục; bỏ "xem" -> bỏ các quyền thao tác của mục đó
+  const bat = (k, v) => {
+    const s = new Set(sel); const muc = k.split('.')[0];
+    if (v) { s.add(k); if (k.includes('.') && !k.endsWith('.xem') && TAT_CA_QUYEN.includes(muc + '.xem')) s.add(muc + '.xem'); }
+    else { s.delete(k); if (k.endsWith('.xem')) for (const x of Array.from(s)) if (x.startsWith(muc + '.')) s.delete(x); }
+    setSel(s);
+  };
   const apMau = (m) => setSel(new Set(m.quyen.filter(duoc)));
 
   return (

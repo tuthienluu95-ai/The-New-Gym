@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { adminToken, taiKhoanToken, ADMIN_COOKIE, PHIEN_GIAY } from '../../../../lib/auth';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { ghiLog, docKhoaWeb } from '../../../../lib/guard';
 import { reqMeta } from '../../../../lib/chamlog';
 
 export const dynamic = 'force-dynamic';
-const GIOI_HAN = 8;      // số lần sai tối đa
+const GIOI_HAN = 5;      // số lần sai tối đa
 const KHUNG_PHUT = 15;   // trong bao nhiêu phút
 
 export async function POST(req) {
@@ -34,7 +35,8 @@ export async function POST(req) {
   let token, user;
   if (!ten) {
     // chìa khoá khẩn cấp
-    if (!process.env.ADMIN_PASSWORD || password !== process.env.ADMIN_PASSWORD) return fail('Sai chìa khoá khẩn cấp');
+    const a = crypto.createHash('sha256').update(password).digest(), b = crypto.createHash('sha256').update(process.env.ADMIN_PASSWORD || '').digest();
+    if (!process.env.ADMIN_PASSWORD || !crypto.timingSafeEqual(a, b)) return fail('[KHẨN CẤP] Sai chìa khoá khẩn cấp');
     token = adminToken();
     user = { id: null, ten: 'khan-cap' };
   } else {
@@ -46,7 +48,7 @@ export async function POST(req) {
     user = { id: tk.id, ten: tk.ten_dang_nhap };
   }
 
-  await ghiLog(user, 'dang_nhap', 'Đăng nhập thành công', 'thanh_cong', meta);
+  await ghiLog(user, 'dang_nhap', user.id ? 'Đăng nhập thành công' : '[KHẨN CẤP] Đăng nhập bằng chìa khoá khẩn cấp', 'thanh_cong', meta);
   const res = NextResponse.redirect(base + '/admin', { status: 303 });
   res.cookies.set(ADMIN_COOKIE, token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: PHIEN_GIAY });
   return res;
