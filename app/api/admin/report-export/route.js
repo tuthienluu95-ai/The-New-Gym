@@ -1,7 +1,6 @@
-import { cookies } from 'next/headers';
 import { withHtmlExport, overviewHtml } from '../../../../lib/export-html';
 import * as XLSX from 'xlsx';
-import { isAdminToken, ADMIN_COOKIE } from '../../../../lib/auth';
+import { apiPerm, clubFilter, applyClub, ghiLog } from '../../../../lib/guard';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { buildReport } from '../../../../lib/report';
 import { vnParts } from '../../../../lib/time';
@@ -9,16 +8,17 @@ import { vnParts } from '../../../../lib/time';
 export const dynamic = 'force-dynamic';
 
 async function xuat(req) {
-  const c = cookies().get(ADMIN_COOKIE)?.value;
-  if (!isAdminToken(c)) return new Response('Unauthorized', { status: 401 });
-
   const sp = new URL(req.url).searchParams;
+  const { user, res: chan } = await apiPerm(sp.get('nguon') === 'cc' ? 'cham_cong.xuat' : 'dashboard.xuat');
+  if (chan) return chan;
+  const cf = clubFilter(user, sp.get('club') || '');
   const { dateStr } = vnParts();
   const tu = sp.get('tu') || (dateStr.slice(0, 7) + '-01');
   const den = sp.get('den') || dateStr;
 
   const sb = supabaseAdmin();
-  const rep = await buildReport(sb, tu, den, sp.get('club') || null);
+  const rep = await buildReport(sb, tu, den, cf);
+  await ghiLog(user, 'xuat.bao_cao', `${tu} → ${den}`);
 
   const aoa = [[`Báo cáo công GROUP-X · ${tu} đến ${den}`], [], ['Mã NV', 'Giáo viên', 'Số ca', 'Số ca trễ', 'Ngày trễ', 'Số ca ra sớm', 'Ngày ra sớm', 'Thù lao/ca (đ)', 'Tổng tiền (đ)']];
   for (const r of rep.list) aoa.push([r.ma_nv, r.ho_ten, r.so_ca, r.so_tre, r.ngay_tre.join(', '), r.so_som, r.ngay_som.join(', '), r.thu_lao, r.tong_tien]);
@@ -52,7 +52,7 @@ async function xuat(req) {
       'Content-Disposition': `attachment; filename="bao-cao-${tu}_den_${den}.xlsx"`,
     },
   });
-  res.baoCao = { rep, tu, den };
+  res.baoCao = { rep, tu, den, cf, allClubs: user.allClubs };
   return res;
 }
 
@@ -64,15 +64,15 @@ export async function GET(req) {
   if (sp.get('format') !== 'html' || !res.baoCao) return res;
   if (sp.get('overview') !== '1') return withHtmlExport(req, res, { sheetTitles: SHEET_TITLES, title: 'Báo cáo công' });
   // xuất từ Bảng điều khiển: trang tổng quan trước, các bảng chi tiết ở các trang sau
-  const { rep, tu, den } = res.baoCao;
+  const { rep, tu, den, cf, allClubs } = res.baoCao;
   const sb = supabaseAdmin();
   const { dateStr } = vnParts();
-  const club = sp.get('club');
+  const club = typeof cf === 'string' ? cf : null;
   const [c, homNay, dangDay] = await Promise.all([
     club ? sb.from('clubs').select('ten_club').eq('id', club).maybeSingle() : { data: null },
-    sb.from('cham_cong').select('id', { count: 'exact', head: true }).eq('ngay', dateStr),
-    sb.from('cham_cong').select('id', { count: 'exact', head: true }).eq('trang_thai', 'dang_lam').eq('ngay', dateStr),
+    applyClub(sb.from('cham_cong').select('id', { count: 'exact', head: true }).eq('ngay', dateStr), 'club_id', cf),
+    applyClub(sb.from('cham_cong').select('id', { count: 'exact', head: true }).eq('trang_thai', 'dang_lam').eq('ngay', dateStr), 'club_id', cf),
   ]);
-  const intro = overviewHtml(rep, { tenClub: c.data?.ten_club || 'Tất cả club', tu, den, homNay: homNay.count || 0, dangDay: dangDay.count || 0 });
+  const intro = overviewHtml(rep, { tenClub: c.data?.ten_club || (allClubs ? 'Tất cả club' : 'Các club phụ trách'), tu, den, homNay: homNay.count || 0, dangDay: dangDay.count || 0 });
   return withHtmlExport(req, res, { intro, sheetTitles: SHEET_TITLES, title: 'Báo cáo vận hành' });
 }

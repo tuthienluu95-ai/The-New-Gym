@@ -12,7 +12,7 @@ const PAGES = [
 const IconSearch = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M21 21l-4.3-4.3" /><circle cx="11" cy="11" r="8" /></svg>;
 const IconBell = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0" /></svg>;
 
-export default function Topbar({ initialCount = 0 }) {
+export default function Topbar({ initialCount = 0, who = {} }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [res, setRes] = useState({ nhanVien: [], clubs: [], lop: [] });
@@ -93,10 +93,11 @@ export default function Topbar({ initialCount = 0 }) {
           )}
         </button>
         <div className="admin-chip" onClick={() => { setAdminOpen((v) => !v); setNotifOpen(false); }} style={{ position: 'relative' }}>
-          <div className="avatar">AD</div>
-          <div className="who"><b>Quản trị viên</b><span>The New Gym</span></div>
+          <div className="avatar">{(who.ho_ten || 'AD').trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase()}</div>
+          <div className="who"><b>{who.ho_ten || 'Quản trị viên'}</b><span>{who.owner ? 'Chủ hệ thống' : (who.ten || 'The New Gym')}</span></div>
           {adminOpen && (
             <div className="pop" style={{ width: 180 }} onClick={(e) => e.stopPropagation()}>
+              <a className="it" href="/admin/doi-mat-khau" style={{ display: 'block' }}>Đổi mật khẩu</a>
               <form method="post" action="/api/admin/logout" style={{ margin: 0 }}>
                 <button className="it" style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}>Đăng xuất</button>
               </form>

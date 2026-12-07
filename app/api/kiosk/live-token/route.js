@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { chanKhiKhoa } from '../../../../lib/guard';
 import { signToken } from '../../../../lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req) {
+  const khoa = await chanKhiKhoa(); if (khoa) return khoa;
   const c = new URL(req.url).searchParams.get('c');
   if (!c) return NextResponse.json({ ok: false }, { status: 400 });
 

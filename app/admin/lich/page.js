@@ -1,6 +1,6 @@
 import { matchQ } from '../../../lib/search';
 import { supabaseAdmin } from '../../../lib/supabase';
-import { requireAdmin } from '../../../lib/guard';
+import { requirePerm, can, clubFilter, applyClub, locClubs } from '../../../lib/guard';
 import { thuLabel } from '../../../lib/time';
 import { themLich, xoaLich, khoaLich } from './actions';
 import Drawer from '../_shell/Drawer';
@@ -9,17 +9,18 @@ export const dynamic = 'force-dynamic';
 const THU = [2, 3, 4, 5, 6, 7, 8];
 
 export default async function LichPage({ searchParams }) {
-  requireAdmin();
+  const user = await requirePerm('lich.xem');
   const sb = supabaseAdmin();
-  const fClub = searchParams?.club || '';
+  const cf = clubFilter(user, searchParams?.club || '');
+  const fClub = typeof cf === 'string' ? cf : '';
   const fLop = searchParams?.lop || '';
   const fHlv = searchParams?.hlv || '';
   const anKhoa = searchParams?.an === '1';
   const timkiem = searchParams?.q || '';
 
   const [{ data: clubs }, { data: nvList }, { data: allLop }] = await Promise.all([
-    sb.from('clubs').select('id, ma_club, ten_club').order('ma_club'),
-    sb.from('nhan_vien').select('id, ma_nv, ho_ten').eq('trang_thai', 'dang_lam').order('ma_nv'),
+    sb.from('clubs').select('id, ma_club, ten_club').order('ma_club').then((r) => ({ data: locClubs(user, r.data) })),
+    applyClub(sb.from('nhan_vien').select('id, ma_nv, ho_ten').eq('trang_thai', 'dang_lam').order('ma_nv'), 'club_chinh_id', user.allClubs ? null : clubFilter(user, null)),
     sb.from('lich_lop').select('ten_lop'),
   ]);
   const lopList = Array.from(new Set((allLop || []).map((x) => x.ten_lop).filter(Boolean))).sort();
@@ -27,7 +28,7 @@ export default async function LichPage({ searchParams }) {
   let q = sb.from('lich_lop')
     .select('id, thu, gio_bat_dau, gio_ket_thuc, ten_lop, dang_ap_dung, clubs!club_id ( ten_club ), nhan_vien!nv_id ( ho_ten, ma_nv )')
     .order('thu').order('gio_bat_dau');
-  if (fClub) q = q.eq('club_id', fClub);
+  q = applyClub(q, 'club_id', cf);
   if (fLop) q = q.eq('ten_lop', fLop);
   if (fHlv) q = q.eq('nv_id', fHlv);
   if (anKhoa) q = q.eq('dang_ap_dung', true);
@@ -39,8 +40,8 @@ export default async function LichPage({ searchParams }) {
       <div className="page-head">
         <h1>Lịch lớp ({lichF.length})</h1>
         <div className="actions">
-          <a className="btn" href={`/api/admin/export?type=lich&club=${fClub}&lop=${encodeURIComponent(fLop)}&hlv=${fHlv}&an=${anKhoa ? "1" : ""}&q=${encodeURIComponent(timkiem)}`}>Xuất Excel</a><a className="btn" target="_blank" rel="noopener" href={`/api/admin/export?type=lich&club=${fClub}&lop=${encodeURIComponent(fLop)}&hlv=${fHlv}&an=${anKhoa ? "1" : ""}&q=${encodeURIComponent(timkiem)}&format=html`}>PDF / HTML</a>
-          <Drawer label="+ Sắp lịch" title="Thêm buổi lớp">
+          {can(user, 'lich.xuat') && <><a className="btn" href={`/api/admin/export?type=lich&club=${fClub}&lop=${encodeURIComponent(fLop)}&hlv=${fHlv}&an=${anKhoa ? "1" : ""}&q=${encodeURIComponent(timkiem)}`}>Xuất Excel</a><a className="btn" target="_blank" rel="noopener" href={`/api/admin/export?type=lich&club=${fClub}&lop=${encodeURIComponent(fLop)}&hlv=${fHlv}&an=${anKhoa ? "1" : ""}&q=${encodeURIComponent(timkiem)}&format=html`}>PDF / HTML</a></>}
+          {can(user, 'lich.sua') && <Drawer label="+ Sắp lịch" title="Thêm buổi lớp">
         <form action={themLich} className="form-grid">
           <div><label>Club</label>
             <select name="club_id" required><option value="">— chọn —</option>
@@ -58,7 +59,7 @@ export default async function LichPage({ searchParams }) {
           </div>
           <button className="btn primary">Thêm</button>
         </form>
-          </Drawer>
+          </Drawer>}
         </div>
       </div>
 
@@ -67,7 +68,7 @@ export default async function LichPage({ searchParams }) {
             <div><label>Tìm kiếm</label><input name="q" defaultValue={timkiem} placeholder="Lớp, HLV, club..." /></div>
             <div><label>Lọc theo club</label>
               <select name="club" defaultValue={fClub}>
-                <option value="">Tất cả club</option>
+                <option value="">{user.allClubs ? 'Tất cả club' : 'Tất cả club phụ trách'}</option>
                 {(clubs || []).map((c) => <option key={c.id} value={c.id}>{c.ten_club}</option>)}
               </select>
             </div>
@@ -106,13 +107,13 @@ export default async function LichPage({ searchParams }) {
                 <td>{l.dang_ap_dung ? <span className="tag green">Đang áp dụng</span> : <span className="tag gray">Đã khoá</span>}</td>
                 <td>
                   <div className="row-actions">
-                    <form action={khoaLich}>
+                    {can(user, 'lich.sua') && <form action={khoaLich}>
                       <input type="hidden" name="id" value={l.id} />
                       <input type="hidden" name="to" value={l.dang_ap_dung ? 'false' : 'true'} />
                       <button className="btn">{l.dang_ap_dung ? 'Khoá' : 'Mở khoá'}</button>
-                    </form>
-                    <a className="btn" href={`/admin/lich/${l.id}`}>Sửa</a>
-                    <form action={xoaLich}><input type="hidden" name="id" value={l.id} /><button className="btn danger">Xoá</button></form>
+                    </form>}
+                    {can(user, 'lich.sua') && <a className="btn" href={`/admin/lich/${l.id}`}>Sửa</a>}
+                    {can(user, 'lich.xoa') && <form action={xoaLich}><input type="hidden" name="id" value={l.id} /><button className="btn danger">Xoá</button></form>}
                   </div>
                 </td>
               </tr>

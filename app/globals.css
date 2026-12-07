@@ -317,3 +317,23 @@ body{background-image:none}
 .search-box .search-pill{max-width:none;cursor:text}
 .search-box input{border:none;background:transparent;height:38px;padding:0;flex:1;font-size:14px;box-shadow:none;outline:none;min-width:0}
 .search-drop{position:absolute;left:0;right:0;top:46px;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.14);z-index:60;max-height:60vh;overflow:auto;padding:6px 0}
+
+/* ---- Quản trị tài khoản ---- */
+.qt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.qt-group { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin: 0; }
+.qt-group legend { font-weight: 600; padding: 0 6px; }
+.qt-check { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-weight: 400; cursor: pointer; }
+.qt-check input { width: 17px; height: 17px; flex: none; }
+.qt-clubs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 12px; }
+
+/* ---- Menu điện thoại + biểu ngữ khoá web (PV-261207-01) ---- */
+.sb-toggle{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
+.sb-overlay{display:none}
+.hamb{cursor:pointer;flex:0 0 auto}
+.khoa-banner{display:block;background:#E0567A;color:#fff;padding:10px 20px;font-weight:600;font-size:14px;text-decoration:none}
+.tag{white-space:nowrap}
+@media(max-width:1000px){
+  .sb-toggle:checked ~ .sidebar{left:0}
+  .sb-toggle:checked ~ .sb-overlay{display:block;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:49}
+  .pop{position:fixed;top:60px;left:8px;right:8px;width:auto !important}
+}

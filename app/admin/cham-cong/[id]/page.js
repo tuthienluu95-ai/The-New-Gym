@@ -1,17 +1,18 @@
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { requireAdmin } from '../../../../lib/guard';
+import { requirePerm, requireScope } from '../../../../lib/guard';
 import { fmtTime } from '../../../../lib/time';
 import { suaChamCong } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EditChamCong({ params }) {
-  requireAdmin();
+  const user = await requirePerm('cham_cong.sua');
   const sb = supabaseAdmin();
   const { data: r } = await sb.from('cham_cong')
-    .select('id, ngay, gio_vao, gio_ra, trang_thai, ghi_chu, so_hoc_vien, nhan_vien!nv_id ( ma_nv, ho_ten ), clubs!club_id ( ten_club ), lich_lop!lich_lop_id ( ten_lop )')
+    .select('id, club_id, ngay, gio_vao, gio_ra, trang_thai, ghi_chu, so_hoc_vien, nhan_vien!nv_id ( ma_nv, ho_ten ), clubs!club_id ( ten_club ), lich_lop!lich_lop_id ( ten_lop )')
     .eq('id', params.id).maybeSingle();
   if (!r) return <div className="card">Không tìm thấy lượt chấm công.</div>;
+  requireScope(user, r.club_id);
   return (
     <div className="stack">
       <h1>Sửa chấm công</h1>

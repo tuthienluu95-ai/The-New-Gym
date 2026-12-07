@@ -1,14 +1,15 @@
 import QRCode from 'qrcode';
 import { headers } from 'next/headers';
 import { supabaseAdmin } from '../../../../../lib/supabase';
-import { requireAdmin } from '../../../../../lib/guard';
+import { requirePerm, requireScope } from '../../../../../lib/guard';
 import PrintButton from './PrintButton';
 import DownloadQrButton from './DownloadQrButton';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ClubQR({ params }) {
-  requireAdmin();
+  const user = await requirePerm('club.xem');
+  requireScope(user, params.id);
   const sb = supabaseAdmin();
   const { data: c } = await sb.from('clubs').select('ma_club, ten_club, qr_token').eq('id', params.id).maybeSingle();
   if (!c) return <div className="card">Không tìm thấy club.</div>;

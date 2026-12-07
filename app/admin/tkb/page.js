@@ -1,6 +1,6 @@
 import { matchQ } from '../../../lib/search';
 import { supabaseAdmin } from '../../../lib/supabase';
-import { requireAdmin } from '../../../lib/guard';
+import { requirePerm, can, clubFilter, applyClub, locClubs } from '../../../lib/guard';
 import { vnParts, fmtTime, vnNowMinutes, hmToMin } from '../../../lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -37,22 +37,23 @@ function badge(tt) {
 }
 
 export default async function TkbPage({ searchParams }) {
-  requireAdmin();
+  const user = await requirePerm('lich.xem');
   const sb = supabaseAdmin();
+  const cf = clubFilter(user, searchParams?.club || '');
   const { dateStr } = vnParts();
   const che_do = ['ngay', 'khoang'].includes(searchParams?.che_do) ? searchParams.che_do : 'tuan';
   const ngay = searchParams?.ngay || dateStr;
   const tu = searchParams?.tu || dateStr;
   const den = searchParams?.den || dateStr;
-  const fClub = searchParams?.club || '';
+  const fClub = typeof cf === 'string' ? cf : '';
   const fLop = searchParams?.lop || '';
   const fHlv = searchParams?.hlv || '';
   const an = searchParams?.an === '1';
   const timkiem = searchParams?.q || '';
 
   const [{ data: clubs }, { data: nvList }, { data: allLop }] = await Promise.all([
-    sb.from('clubs').select('id, ten_club').order('ma_club'),
-    sb.from('nhan_vien').select('id, ma_nv, ho_ten').eq('trang_thai', 'dang_lam').order('ma_nv'),
+    sb.from('clubs').select('id, ten_club').order('ma_club').then((r) => ({ data: locClubs(user, r.data) })),
+    applyClub(sb.from('nhan_vien').select('id, ma_nv, ho_ten').eq('trang_thai', 'dang_lam').order('ma_nv'), 'club_chinh_id', user.allClubs ? null : clubFilter(user, null)),
     sb.from('lich_lop').select('ten_lop'),
   ]);
   const lopList = Array.from(new Set((allLop || []).map((x) => x.ten_lop).filter(Boolean))).sort();
@@ -64,7 +65,7 @@ export default async function TkbPage({ searchParams }) {
     <>
       <div className="page-head">
         <h1>Thời khoá biểu</h1>
-        <div className="actions"><a className="btn" href={exportHref}>Xuất Excel</a><a className="btn" target="_blank" rel="noopener" href={exportHref + '&format=html'}>PDF / HTML</a></div>
+        <div className="actions">{can(user, 'lich.xuat') && <><a className="btn" href={exportHref}>Xuất Excel</a><a className="btn" target="_blank" rel="noopener" href={exportHref + '&format=html'}>PDF / HTML</a></>}</div>
       </div>
       <div className="tabs" style={{ marginBottom: 0 }}>
         {MODES.map((m) => <a key={m.k} href={modeHref(m.k)} className={'tab' + (che_do === m.k ? ' active' : '')}>{m.t}</a>)}
@@ -80,7 +81,7 @@ export default async function TkbPage({ searchParams }) {
       {che_do === 'khoang' && <div><label>Từ ngày</label><input type="date" name="tu" defaultValue={tu} /></div>}
       {che_do === 'khoang' && <div><label>Đến ngày</label><input type="date" name="den" defaultValue={den} /></div>}
       <div><label>Club</label>
-        <select name="club" defaultValue={fClub}><option value="">Tất cả club</option>
+        <select name="club" defaultValue={fClub}><option value="">{user.allClubs ? 'Tất cả club' : 'Tất cả club phụ trách'}</option>
           {(clubs || []).map((c) => <option key={c.id} value={c.id}>{c.ten_club}</option>)}
         </select>
       </div>
@@ -110,7 +111,7 @@ export default async function TkbPage({ searchParams }) {
     let q = sb.from('lich_lop')
       .select('id, thu, gio_bat_dau, gio_ket_thuc, ten_lop, club_id, clubs!club_id ( ten_club ), nhan_vien!nv_id ( ho_ten, sdt )')
       .eq('dang_ap_dung', true).order('thu').order('gio_bat_dau');
-    if (fClub) q = q.eq('club_id', fClub);
+    q = applyClub(q, 'club_id', cf);
     if (fLop) q = q.eq('ten_lop', fLop);
     if (fHlv) q = q.eq('nv_id', fHlv);
     const { data: lich } = await q;
@@ -142,9 +143,9 @@ export default async function TkbPage({ searchParams }) {
                   {(g.days[d] || []).length === 0 && <div className="tkb-empty">—</div>}
                   {(g.days[d] || []).map((c) => (
                     <div className={'tkb-cell ' + lopKind(c.ten_lop) + (c.nhan_vien ? '' : ' warn')} key={c.id}>
-                      <a className="tkb-edit" href={`/admin/lich/${c.id}`} title="Sửa lớp / đổi HLV" aria-label="Sửa">
+                      {can(user, 'lich.sua') && <a className="tkb-edit" href={`/admin/lich/${c.id}`} title="Sửa lớp / đổi HLV" aria-label="Sửa">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-                      </a>
+                      </a>}
                       <div className="gio">{hhmm(c.gio_bat_dau)} – {hhmm(c.gio_ket_thuc)}</div>
                       <div className="lop">{c.ten_lop}</div>
                       <div className="hlv">{c.nhan_vien ? c.nhan_vien.ho_ten : '⚠ Chưa xếp HLV'}</div>
@@ -165,7 +166,7 @@ export default async function TkbPage({ searchParams }) {
   let q = sb.from('lich_lop')
     .select('id, thu, gio_bat_dau, gio_ket_thuc, ten_lop, clubs!club_id ( ten_club ), nhan_vien!nv_id ( ma_nv, ho_ten )')
     .eq('dang_ap_dung', true).order('gio_bat_dau');
-  if (fClub) q = q.eq('club_id', fClub);
+  q = applyClub(q, 'club_id', cf);
   if (fLop) q = q.eq('ten_lop', fLop);
   if (fHlv) q = q.eq('nv_id', fHlv);
   const { data: lich } = await q;

@@ -1,7 +1,12 @@
 'use server';
 import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../../../lib/supabase';
-import { requireAdmin } from '../../../lib/guard';
+import { requirePerm, requireScope, ghiLog } from '../../../lib/guard';
+
+async function nvCu(sb, id) {
+  const { data } = await sb.from('nhan_vien').select('ma_nv, ho_ten, club_chinh_id').eq('id', id).maybeSingle();
+  return data;
+}
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
@@ -10,7 +15,8 @@ const last9 = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.le
 const norm = (v) => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 export async function themNV(formData) {
-  requireAdmin();
+  const user = await requirePerm('nhan_vien.sua');
+  if (!user.allClubs) requireScope(user, formData.get('club_chinh_id'));
   const sb = supabaseAdmin();
   const ma_nv = String(formData.get('ma_nv') || '').trim();
   const ho_ten = String(formData.get('ho_ten') || '').trim();
@@ -48,6 +54,7 @@ export async function themNV(formData) {
   const { error } = await sb.from('nhan_vien').insert(row);
   revalidatePath('/admin/nhan-vien');
   if (error) redirect('/admin/nhan-vien?loi=khac');
+  await ghiLog(user, 'nhan_vien.them', `${ma_nv} · ${ho_ten}`);
 
   // Trùng tên -> vẫn thêm, chỉ cảnh báo
   const nameHit = list.find((x) => norm(x.ho_ten) === norm(ho_ten));
@@ -56,9 +63,14 @@ export async function themNV(formData) {
 }
 
 export async function suaNV(formData) {
-  requireAdmin();
+  const user = await requirePerm('nhan_vien.sua');
   const sb = supabaseAdmin();
   const id = formData.get('id');
+  const cu = await nvCu(sb, id);
+  if (!cu) redirect('/admin/nhan-vien');
+  requireScope(user, cu.club_chinh_id);
+  if (!user.allClubs) requireScope(user, formData.get('club_chinh_id'));
+  await ghiLog(user, 'nhan_vien.sua', `${cu.ma_nv} · ${cu.ho_ten} · thù lao ${formData.get('thu_lao') || 0} · ${formData.get('trang_thai') || ''}`);
   await sb.from('nhan_vien').update({
     ma_nv: String(formData.get('ma_nv') || '').trim(),
     ho_ten: String(formData.get('ho_ten') || '').trim(),
@@ -75,9 +87,13 @@ export async function suaNV(formData) {
 }
 
 export async function datPin(formData) {
-  requireAdmin();
+  const user = await requirePerm('nhan_vien.pin');
   const sb = supabaseAdmin();
   const id = formData.get('id');
+  const cu = await nvCu(sb, id);
+  if (!cu) redirect('/admin/nhan-vien');
+  requireScope(user, cu.club_chinh_id);
+  await ghiLog(user, 'nhan_vien.pin', `${cu.ma_nv} · ${cu.ho_ten}`);
   const pin = String(formData.get('pin') || '').trim();
   const hash = pin ? await bcrypt.hash(pin, 10) : null;
   await sb.from('nhan_vien').update({ pin_hash: hash }).eq('id', id);
@@ -86,8 +102,12 @@ export async function datPin(formData) {
 }
 
 export async function xoaNV(formData) {
-  requireAdmin();
+  const user = await requirePerm('nhan_vien.xoa');
   const sb = supabaseAdmin();
+  const cu = await nvCu(sb, formData.get('id'));
+  if (!cu) return;
+  requireScope(user, cu.club_chinh_id);
+  await ghiLog(user, 'nhan_vien.xoa', `${cu.ma_nv} · ${cu.ho_ten}`);
   await sb.from('nhan_vien').delete().eq('id', formData.get('id'));
   revalidatePath('/admin/nhan-vien');
 }

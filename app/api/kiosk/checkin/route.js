@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { chanKhiKhoa } from '../../../../lib/guard';
 import { verifyToken } from '../../../../lib/auth';
 import { vnParts, vnNowMinutes, hmToMin } from '../../../../lib/time';
 import { logCham, reqMeta } from '../../../../lib/chamlog';
@@ -8,6 +9,7 @@ export const dynamic = 'force-dynamic';
 const LATE = 15;
 
 export async function POST(req) {
+  const khoa = await chanKhiKhoa(); if (khoa) return khoa;
   const { sessionToken, lich_lop_id, ghi_chu, device_id } = await req.json();
   const p = verifyToken(sessionToken);
   const sb = supabaseAdmin();

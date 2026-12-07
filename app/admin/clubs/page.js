@@ -1,15 +1,16 @@
 import { matchQ } from '../../../lib/search';
 import { supabaseAdmin } from '../../../lib/supabase';
-import { requireAdmin } from '../../../lib/guard';
+import { requirePerm, can, locClubs } from '../../../lib/guard';
 import { themClub, xoaClub } from './actions';
 import Drawer from '../_shell/Drawer';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ClubsPage({ searchParams }) {
-  requireAdmin();
+  const user = await requirePerm('club.xem');
   const sb = supabaseAdmin();
-  const { data: clubs } = await sb.from('clubs').select('id, ma_club, ten_club, dia_chi, lat, lng, qr_token').order('ma_club');
+  const { data: clubsAll } = await sb.from('clubs').select('id, ma_club, ten_club, dia_chi, lat, lng, qr_token').order('ma_club');
+  const clubs = locClubs(user, clubsAll);
   const timkiem = searchParams?.q || '';
   const clubsF = (clubs || []).filter((c) => matchQ(`${c.ma_club} ${c.ten_club} ${c.dia_chi || ''}`, timkiem));
   return (
@@ -17,15 +18,15 @@ export default async function ClubsPage({ searchParams }) {
       <div className="page-head">
         <h1>Club ({clubsF.length})</h1>
         <div className="actions">
-          <a className="btn" href={`/api/admin/export?type=clubs&q=${encodeURIComponent(timkiem)}`}>Xuất Excel</a><a className="btn" target="_blank" rel="noopener" href={`/api/admin/export?type=clubs&q=${encodeURIComponent(timkiem)}&format=html`}>PDF / HTML</a>
-          <Drawer label="+ Thêm club" title="Thêm club">
+          {can(user, 'club.xuat') && <><a className="btn" href={`/api/admin/export?type=clubs&q=${encodeURIComponent(timkiem)}`}>Xuất Excel</a><a className="btn" target="_blank" rel="noopener" href={`/api/admin/export?type=clubs&q=${encodeURIComponent(timkiem)}&format=html`}>PDF / HTML</a></>}
+          {can(user, 'club.sua') && user.allClubs && <Drawer label="+ Thêm club" title="Thêm club">
             <form action={themClub} className="form-grid">
               <div><label>Mã club</label><input name="ma_club" required placeholder="VD: HVT" /></div>
               <div><label>Tên club</label><input name="ten_club" required placeholder="Club Hoàng Văn Thụ" /></div>
               <div><label>Địa chỉ (tuỳ chọn)</label><input name="dia_chi" /></div>
               <button className="btn primary">Thêm</button>
             </form>
-          </Drawer>
+          </Drawer>}
         </div>
       </div>
 
@@ -45,8 +46,8 @@ export default async function ClubsPage({ searchParams }) {
             <div>GPS: {c.lat != null && c.lng != null ? <span className="tag green">Đã đặt</span> : <span className="tag warn">Chưa đặt</span>}</div>
             <div className="row-actions">
               <a className="btn" href={`/admin/clubs/${c.id}/qr`}>Mã QR</a>
-              <a className="btn" href={`/admin/clubs/${c.id}`}>Sửa</a>
-              <form action={xoaClub}><input type="hidden" name="id" value={c.id} /><button className="btn danger">Xoá</button></form>
+              {can(user, 'club.sua') && <a className="btn" href={`/admin/clubs/${c.id}`}>Sửa</a>}
+              {can(user, 'club.xoa') && <form action={xoaClub}><input type="hidden" name="id" value={c.id} /><button className="btn danger">Xoá</button></form>}
             </div>
           </article>
         ))}
