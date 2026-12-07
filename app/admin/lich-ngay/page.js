@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '../../../lib/supabase';
-import { requireAdmin } from '../../../lib/guard';
+import { requirePerm, can, clubFilter, applyClub, locClubs } from '../../../lib/guard';
 import { vnParts, fmtTime } from '../../../lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -18,18 +18,19 @@ function badge(tt) {
 }
 
 export default async function LichNgayPage({ searchParams }) {
-  requireAdmin();
+  const user = await requirePerm('lich.xem');
   const sb = supabaseAdmin();
+  const cf = clubFilter(user, searchParams?.club || '');
   const { dateStr } = vnParts();
   const ngay = searchParams?.ngay || dateStr;
-  const fClub = searchParams?.club || '';
+  const fClub = typeof cf === 'string' ? cf : '';
   const fLop = searchParams?.lop || '';
   const fHlv = searchParams?.hlv || '';
   const an = searchParams?.an === '1';
   const thu = thuFromDate(ngay);
 
   const [{ data: clubs }, { data: nvList }, { data: allLop }] = await Promise.all([
-    sb.from('clubs').select('id, ten_club').order('ma_club'),
+    sb.from('clubs').select('id, ten_club').order('ma_club').then((r) => ({ data: locClubs(user, r.data) })),
     sb.from('nhan_vien').select('id, ma_nv, ho_ten').eq('trang_thai', 'dang_lam').order('ma_nv'),
     sb.from('lich_lop').select('ten_lop'),
   ]);
@@ -38,7 +39,7 @@ export default async function LichNgayPage({ searchParams }) {
   let q = sb.from('lich_lop')
     .select('id, gio_bat_dau, gio_ket_thuc, ten_lop, clubs!club_id ( ten_club ), nhan_vien!nv_id ( ma_nv, ho_ten )')
     .eq('thu', thu).eq('dang_ap_dung', true).order('gio_bat_dau');
-  if (fClub) q = q.eq('club_id', fClub);
+  q = applyClub(q, 'club_id', cf);
   if (fLop) q = q.eq('ten_lop', fLop);
   if (fHlv) q = q.eq('nv_id', fHlv);
   const { data: lich } = await q;
@@ -62,7 +63,7 @@ export default async function LichNgayPage({ searchParams }) {
           <div><label>Ngày</label><input type="date" name="ngay" defaultValue={ngay} /></div>
           <div><label>Club</label>
             <select name="club" defaultValue={fClub}>
-              <option value="">Tất cả club</option>
+              <option value="">{user.allClubs ? 'Tất cả club' : 'Tất cả club phụ trách'}</option>
               {(clubs || []).map((c) => <option key={c.id} value={c.id}>{c.ten_club}</option>)}
             </select>
           </div>

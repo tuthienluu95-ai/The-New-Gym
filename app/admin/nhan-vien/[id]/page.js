@@ -1,21 +1,24 @@
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { requireAdmin } from '../../../../lib/guard';
+import { requirePerm, requireScope, can, locClubs } from '../../../../lib/guard';
+import { redirect } from 'next/navigation';
 import { suaNV, datPin } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EditNV({ params }) {
-  requireAdmin();
+  const user = await requirePerm('nhan_vien.xem');
+  if (!can(user, 'nhan_vien.sua') && !can(user, 'nhan_vien.pin')) redirect('/admin/khong-quyen?q=nhan_vien.sua');
   const sb = supabaseAdmin();
   const [{ data: n }, { data: clubs }] = await Promise.all([
     sb.from('nhan_vien').select('*').eq('id', params.id).maybeSingle(),
-    sb.from('clubs').select('id, ten_club').order('ma_club'),
+    sb.from('clubs').select('id, ten_club').order('ma_club').then((r) => ({ data: locClubs(user, r.data) })),
   ]);
   if (!n) return <div className="card">Không tìm thấy nhân viên.</div>;
+  requireScope(user, n.club_chinh_id);
   return (
     <div className="stack">
       <h1>Sửa nhân viên · {n.ma_nv}</h1>
-      <div className="card">
+      {can(user, 'nhan_vien.sua') && <div className="card">
         <form action={suaNV} className="stack" style={{ maxWidth: 460 }}>
           <input type="hidden" name="id" value={n.id} />
           <div><label>Mã NV</label><input name="ma_nv" defaultValue={n.ma_nv} required /></div>
@@ -43,9 +46,9 @@ export default async function EditNV({ params }) {
             <button className="btn primary">Lưu</button>
           </div>
         </form>
-      </div>
+      </div>}
 
-      <div className="card">
+      {can(user, 'nhan_vien.pin') && <div className="card">
         <h2>Đặt lại mã PIN</h2>
         <form action={datPin} className="form-grid">
           <input type="hidden" name="id" value={n.id} />
@@ -53,7 +56,7 @@ export default async function EditNV({ params }) {
           <button className="btn">Lưu PIN</button>
         </form>
         <p className="muted">Hiện tại: {n.pin_hash ? 'đã có PIN' : 'chưa có PIN'}.</p>
-      </div>
+      </div>}
     </div>
   );
 }

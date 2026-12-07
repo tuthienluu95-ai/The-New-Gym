@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { chanKhiKhoa } from '../../../../lib/guard';
 import { signToken, verifyToken } from '../../../../lib/auth';
 import { vnParts, vnNowMinutes, hmToMin } from '../../../../lib/time';
 import { haversineMeters } from '../../../../lib/geo';
@@ -21,6 +22,7 @@ async function resolveClub(sb, c) {
 }
 
 export async function POST(req) {
+  const khoa = await chanKhiKhoa(); if (khoa) return khoa;
   const { token, ma_nv, pin, lat, lng, device_id } = await req.json();
   const sb = supabaseAdmin();
   const meta = reqMeta(req);

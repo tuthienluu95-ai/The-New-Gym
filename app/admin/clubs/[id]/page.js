@@ -1,12 +1,13 @@
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { requireAdmin } from '../../../../lib/guard';
+import { requirePerm, requireScope } from '../../../../lib/guard';
 import { suaClub } from '../actions';
 import LocationButton from './LocationButton';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EditClub({ params }) {
-  requireAdmin();
+  const user = await requirePerm('club.sua');
+  requireScope(user, params.id);
   const sb = supabaseAdmin();
   const { data: c } = await sb.from('clubs').select('*').eq('id', params.id).maybeSingle();
   if (!c) return <div className="card">Không tìm thấy club.</div>;

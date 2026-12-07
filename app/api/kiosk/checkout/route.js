@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { chanKhiKhoa } from '../../../../lib/guard';
 import { verifyToken } from '../../../../lib/auth';
 import { logCham, reqMeta } from '../../../../lib/chamlog';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req) {
+  const khoa = await chanKhiKhoa(); if (khoa) return khoa;
   const { sessionToken, so_hoc_vien, device_id } = await req.json();
   const p = verifyToken(sessionToken);
   const sb = supabaseAdmin();

@@ -1,7 +1,6 @@
-import { cookies } from 'next/headers';
 import { withHtmlExport } from '../../../../lib/export-html';
 import * as XLSX from 'xlsx';
-import { isAdminToken, ADMIN_COOKIE } from '../../../../lib/auth';
+import { apiPerm, clubFilter, applyClub, locClubs, ghiLog } from '../../../../lib/guard';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { vnParts, fmtTime, thuLabel } from '../../../../lib/time';
 import { matchQ } from '../../../../lib/search';
@@ -20,16 +19,20 @@ function xlsx(aoa, sheet, filename) {
 }
 
 async function xuat(req) {
-  const c = cookies().get(ADMIN_COOKIE)?.value;
-  if (!isAdminToken(c)) return new Response('Unauthorized', { status: 401 });
   const sp = new URL(req.url).searchParams;
   const type = sp.get('type');
+  const QUYEN = { clubs: 'club.xuat', 'nhan-vien': 'nhan_vien.xuat', lich: 'lich.xuat', tkb: 'lich.xuat', 'cham-cong': 'cham_cong.xuat' };
+  if (!QUYEN[type]) return new Response('Bad type', { status: 400 });
+  const { user, res: chan } = await apiPerm(QUYEN[type]);
+  if (chan) return chan;
+  const cf = clubFilter(user, sp.get('club') || '');
+  await ghiLog(user, 'xuat.' + type, sp.toString().slice(0, 300));
   const tk = sp.get('q') || '';
   const sb = supabaseAdmin();
 
   if (type === 'clubs') {
-    let { data } = await sb.from('clubs').select('ma_club,ten_club,dia_chi,lat,lng,ban_kinh_m').order('ma_club');
-    data = (data||[]).filter(r=>matchQ(`${r.ma_club} ${r.ten_club} ${r.dia_chi||''}`, tk));
+    let { data } = await sb.from('clubs').select('id,ma_club,ten_club,dia_chi,lat,lng,ban_kinh_m').order('ma_club');
+    data = locClubs(user, data).filter(r=>matchQ(`${r.ma_club} ${r.ten_club} ${r.dia_chi||''}`, tk));
     const aoa = [['Mã club', 'Tên club', 'Địa chỉ', 'Vĩ độ', 'Kinh độ', 'Bán kính (m)', 'GPS']];
     for (const r of data || []) aoa.push([r.ma_club, r.ten_club, r.dia_chi || '', r.lat ?? '', r.lng ?? '', r.ban_kinh_m ?? '', (r.lat != null && r.lng != null) ? 'Đã đặt' : 'Chưa đặt']);
     return xlsx(aoa, 'Club', 'club.xlsx');
@@ -37,7 +40,7 @@ async function xuat(req) {
 
   if (type === 'nhan-vien') {
     let q = sb.from('nhan_vien').select('ma_nv,ho_ten,sdt,email,vai_tro,trang_thai,thu_lao,pin_hash,clubs!club_chinh_id(ten_club)').order('ma_nv');
-    if (sp.get('club')) q = q.eq('club_chinh_id', sp.get('club'));
+    q = applyClub(q, 'club_chinh_id', cf);
     let { data } = await q;
     data = (data||[]).filter(r=>matchQ(`${r.ma_nv} ${r.ho_ten} ${r.sdt||''} ${r.email||''} ${r.clubs?.ten_club||''}`, tk));
     const aoa = [['Mã NV', 'Họ tên', 'Club', 'SĐT', 'Email', 'Vai trò', 'Trạng thái', 'Thù lao/ca', 'PIN']];
@@ -47,7 +50,7 @@ async function xuat(req) {
 
   if (type === 'lich') {
     let q = sb.from('lich_lop').select('thu,gio_bat_dau,gio_ket_thuc,ten_lop,dang_ap_dung,clubs!club_id(ten_club),nhan_vien!nv_id(ma_nv,ho_ten)').order('thu').order('gio_bat_dau');
-    if (sp.get('club')) q = q.eq('club_id', sp.get('club'));
+    q = applyClub(q, 'club_id', cf);
     if (sp.get('lop')) q = q.eq('ten_lop', sp.get('lop'));
     if (sp.get('hlv')) q = q.eq('nv_id', sp.get('hlv'));
     if (sp.get('an') === '1') q = q.eq('dang_ap_dung', true);
@@ -65,7 +68,7 @@ async function xuat(req) {
     let data = [];
     const PAGE = 1000;
     for (let from = 0; ; from += PAGE) {
-      let q2 = sb.from('cham_cong').select(sel).order('ngay', { ascending: true }).order('gio_vao').range(from, from + PAGE - 1);
+      let q2 = applyClub(sb.from('cham_cong').select(sel).order('ngay', { ascending: true }).order('gio_vao').range(from, from + PAGE - 1), 'club_id', cf);
       if (tu && den) q2 = q2.gte('ngay', tu).lte('ngay', den); else q2 = q2.eq('ngay', ngayOne || today);
       const { data: page } = await q2;
       if (!page || page.length === 0) break;
@@ -84,10 +87,10 @@ async function xuat(req) {
 
   if (type === 'tkb') {
     const che_do = ['ngay', 'khoang'].includes(sp.get('che_do')) ? sp.get('che_do') : 'tuan';
-    const club = sp.get('club'), lop = sp.get('lop'), hlv = sp.get('hlv'), an = sp.get('an') === '1';
+    const club = null, lop = sp.get('lop'), hlv = sp.get('hlv'), an = sp.get('an') === '1';
     if (che_do === 'tuan') {
       let q = sb.from('lich_lop').select('thu,gio_bat_dau,gio_ket_thuc,ten_lop,clubs!club_id(ten_club),nhan_vien!nv_id(ma_nv,ho_ten)').eq('dang_ap_dung', true).order('thu').order('gio_bat_dau');
-      if (club) q = q.eq('club_id', club); if (lop) q = q.eq('ten_lop', lop); if (hlv) q = q.eq('nv_id', hlv);
+      q = applyClub(q, 'club_id', cf); if (lop) q = q.eq('ten_lop', lop); if (hlv) q = q.eq('nv_id', hlv);
       let { data } = await q;
       data = (data||[]).filter(r=>matchQ(`${r.clubs?.ten_club||''} ${r.ten_lop} ${r.nhan_vien?.ho_ten||''}`, tk));
       const aoa = [['Club', 'Thứ', 'Giờ', 'Lớp', 'HLV']];
@@ -97,7 +100,7 @@ async function xuat(req) {
     const dvn = vnParts().dateStr;
     const dates = che_do === 'khoang' ? dateList(sp.get('tu') || dvn, sp.get('den') || dvn) : [sp.get('ngay') || dvn];
     let q = sb.from('lich_lop').select('id,thu,gio_bat_dau,gio_ket_thuc,ten_lop,clubs!club_id(ten_club),nhan_vien!nv_id(ma_nv,ho_ten)').eq('dang_ap_dung', true).order('gio_bat_dau');
-    if (club) q = q.eq('club_id', club); if (lop) q = q.eq('ten_lop', lop); if (hlv) q = q.eq('nv_id', hlv);
+    q = applyClub(q, 'club_id', cf); if (lop) q = q.eq('ten_lop', lop); if (hlv) q = q.eq('nv_id', hlv);
     let { data: lich } = await q;
     lich = (lich||[]).filter(l=>matchQ(`${l.clubs?.ten_club||''} ${l.ten_lop} ${l.nhan_vien?.ho_ten||''}`, tk));
     const byThu = {}; for (const l of lich || []) (byThu[l.thu] ||= []).push(l);

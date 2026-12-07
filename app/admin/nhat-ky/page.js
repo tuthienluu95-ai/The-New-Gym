@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '../../../lib/supabase';
-import { requireAdmin } from '../../../lib/guard';
+import { requirePerm, can, clubFilter, applyClub, locClubs } from '../../../lib/guard';
 import { vnParts } from '../../../lib/time';
 import ClearButtons from './ClearButtons';
 
@@ -28,22 +28,24 @@ function vnTime(ts) {
 }
 
 export default async function NhatKyPage({ searchParams }) {
-  requireAdmin();
+  const user = await requirePerm('nhat_ky.xem');
   const sb = supabaseAdmin();
+  const cf = clubFilter(user, searchParams?.club || '');
   const { dateStr } = vnParts();
   const tu = searchParams?.tu || dateStr;
   const den = searchParams?.den || dateStr;
-  const club = searchParams?.club || '';
+  const club = typeof cf === 'string' ? cf : '';
   const kq = searchParams?.kq || '';
   const buoc = searchParams?.buoc || '';
   const maNv = (searchParams?.ma || '').trim();
 
-  const { data: clubs } = await sb.from('clubs').select('id, ten_club').order('ma_club');
+  const { data: clubsAll } = await sb.from('clubs').select('id, ten_club').order('ma_club');
+  const clubs = locClubs(user, clubsAll);
   let q = sb.from('cham_cong_log')
     .select('*, nhan_vien!nv_id ( ma_nv, ho_ten ), clubs!club_id ( ten_club )')
     .gte('created_at', tu + 'T00:00:00+07:00').lte('created_at', den + 'T23:59:59+07:00')
     .order('created_at', { ascending: false }).limit(500);
-  if (club) q = q.eq('club_id', club);
+  q = applyClub(q, 'club_id', cf);
   if (kq) q = q.eq('ket_qua', kq);
   if (buoc) q = q.eq('buoc', buoc);
   if (maNv) q = q.ilike('ma_nv', `%${maNv}%`);
@@ -58,7 +60,7 @@ export default async function NhatKyPage({ searchParams }) {
         <div><h1 style={{ margin: 0 }}>Nhật ký chấm công</h1>
           <p className="muted" style={{ margin: '4px 0 0' }}>{R.length} bản ghi · <span style={{ color: '#4C8C2B' }}>{soOK} thành công</span> · <span className="warn-text">{soFail} thất bại</span></p>
         </div>
-        <ClearButtons truoc={tu} />
+        {can(user, 'nhat_ky.xoa') && user.allClubs && <ClearButtons truoc={tu} />}
       </div>
 
       <div className="card noprint">

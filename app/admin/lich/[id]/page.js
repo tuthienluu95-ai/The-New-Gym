@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { requireAdmin } from '../../../../lib/guard';
+import { requirePerm, requireScope, locClubs } from '../../../../lib/guard';
 import { thuLabel } from '../../../../lib/time';
 import { suaLich } from '../actions';
 
@@ -7,14 +7,15 @@ export const dynamic = 'force-dynamic';
 const THU = [2, 3, 4, 5, 6, 7, 8];
 
 export default async function EditLich({ params }) {
-  requireAdmin();
+  const user = await requirePerm('lich.sua');
   const sb = supabaseAdmin();
   const [{ data: l }, { data: clubs }, { data: nvList }] = await Promise.all([
     sb.from('lich_lop').select('*').eq('id', params.id).maybeSingle(),
-    sb.from('clubs').select('id, ten_club').order('ma_club'),
+    sb.from('clubs').select('id, ten_club').order('ma_club').then((r) => ({ data: locClubs(user, r.data) })),
     sb.from('nhan_vien').select('id, ma_nv, ho_ten').order('ma_nv'),
   ]);
   if (!l) return <div className="card">Không tìm thấy buổi lớp.</div>;
+  requireScope(user, l.club_id);
   return (
     <div className="stack">
       <h1>Sửa buổi lớp</h1>

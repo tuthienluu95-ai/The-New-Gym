@@ -10,10 +10,12 @@ export function middleware(req) {
     if (!c) {
       const url = req.nextUrl.clone();
       url.pathname = '/admin/login';
+      url.search = '';
       return NextResponse.redirect(url);
     }
   }
   return NextResponse.next({ request: { headers: requestHeaders } });
 }
 
-export const config = { matcher: ['/admin/:path*'] };
+// mọi trang (để layout gốc biết đường dẫn khi kiểm khoá web), trừ file tĩnh
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|logo.png|.*\.(?:png|jpg|svg|ico|webmanifest)$).*)'] };

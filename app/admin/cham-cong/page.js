@@ -1,6 +1,6 @@
 import { matchQ } from '../../../lib/search';
 import { supabaseAdmin } from '../../../lib/supabase';
-import { requireAdmin } from '../../../lib/guard';
+import { requirePerm, can, clubFilter, applyClub, locClubs } from '../../../lib/guard';
 import { vnParts, vnNowMinutes, fmtTime, vnMinutesOf, hmToMin } from '../../../lib/time';
 import { buildReport } from '../../../lib/report';
 import { xoaChamCong } from './actions';
@@ -16,8 +16,10 @@ const initials = (s) => (s || '?').trim().split(/\s+/).slice(-2).map((w) => w[0]
 const vnd = (n) => (n || 0).toLocaleString('vi-VN');
 
 export default async function ChamCongPage({ searchParams }) {
-  requireAdmin();
+  const user = await requirePerm('cham_cong.xem');
   const sb = supabaseAdmin();
+  const cf = clubFilter(user, searchParams?.club || '');
+  const fClub = typeof cf === 'string' ? cf : '';
   const { dateStr, thu } = vnParts();
   const view = searchParams?.view || 'list'; // tab
   const isReport = REPORT_VIEWS.includes(view);
@@ -34,9 +36,9 @@ export default async function ChamCongPage({ searchParams }) {
     if (!needRows) return { data: [] };
     let all = [];
     for (let from = 0; ; from += 1000) {
-      const { data } = await sb.from('cham_cong')
+      const { data } = await applyClub(sb.from('cham_cong')
         .select('id, ngay, gio_vao, gio_ra, trang_thai, ghi_chu, so_hoc_vien, thu_cong, nhan_vien!nv_id ( ma_nv, ho_ten ), clubs!club_id ( ten_club ), lich_lop!lich_lop_id ( ten_lop, gio_bat_dau, gio_ket_thuc )')
-        .gte('ngay', tu).lte('ngay', den).order('ngay', { ascending: false }).order('gio_vao', { ascending: true }).order('id').range(from, from + 999);
+        .gte('ngay', tu).lte('ngay', den).order('ngay', { ascending: false }).order('gio_vao', { ascending: true }).order('id').range(from, from + 999), 'club_id', cf);
       if (!data || data.length === 0) break;
       all = all.concat(data);
       if (data.length < 1000) break;
@@ -47,10 +49,10 @@ export default async function ChamCongPage({ searchParams }) {
   const [{ data: rows }, { data: nvList }, { data: clubs }, { data: lopAll }, { data: todayRows }, rep] = await Promise.all([
     loadRows(),
     sb.from('nhan_vien').select('id, ma_nv, ho_ten').eq('trang_thai', 'dang_lam').order('ma_nv'),
-    sb.from('clubs').select('id, ten_club').order('ma_club'),
-    sb.from('lich_lop').select('id, nv_id, club_id, ten_lop, thu, gio_bat_dau, gio_ket_thuc, clubs!club_id ( ten_club )').eq('dang_ap_dung', true).order('thu').order('gio_bat_dau'),
-    sb.from('cham_cong').select('id, lich_lop_id, gio_vao, gio_ra, nhan_vien!nv_id ( ho_ten ), lich_lop!lich_lop_id ( ten_lop )').eq('ngay', dateStr),
-    isReport ? buildReport(sb, tu, den) : null,
+    sb.from('clubs').select('id, ten_club').order('ma_club').then((r) => ({ data: locClubs(user, r.data) })),
+    applyClub(sb.from('lich_lop').select('id, nv_id, club_id, ten_lop, thu, gio_bat_dau, gio_ket_thuc, clubs!club_id ( ten_club )').eq('dang_ap_dung', true).order('thu').order('gio_bat_dau'), 'club_id', cf),
+    applyClub(sb.from('cham_cong').select('id, lich_lop_id, gio_vao, gio_ra, nhan_vien!nv_id ( ho_ten ), lich_lop!lich_lop_id ( ten_lop )').eq('ngay', dateStr), 'club_id', cf),
+    isReport ? buildReport(sb, tu, den, cf) : null,
   ]);
   const today = dateStr;
   const classes = (lopAll || []).map((l) => ({ id: l.id, nv_id: l.nv_id, club_id: l.club_id, ten_lop: l.ten_lop, thu: l.thu, gio_bat_dau: l.gio_bat_dau, gio_ket_thuc: l.gio_ket_thuc, ten_club: l.clubs?.ten_club || '' }));
@@ -93,7 +95,7 @@ export default async function ChamCongPage({ searchParams }) {
       return { ...c, st, lbl };
     });
 
-  const qs = (over) => { const p = new URLSearchParams({ q: timkiem, tu, den, tt, view, ...over }); return '?' + p.toString(); };
+  const qs = (over) => { const p = new URLSearchParams({ q: timkiem, tu, den, tt, view, club: fClub, ...over }); return '?' + p.toString(); };
   const chips = [
     { k: 'all', t: 'Tất cả', n: kLuot }, { k: 'du', t: 'Đủ công', n: kDu },
     { k: 'thieu', t: 'Thiếu giờ ra', n: kThieu }, { k: 'thucong', t: 'Thủ công', n: kThuCong },
@@ -127,11 +129,11 @@ export default async function ChamCongPage({ searchParams }) {
       <div className="page-head">
         <h1>Chấm công</h1>
         <div className="actions">
-          <a className="btn" href={view === 'cong' ? `/api/admin/report-export?tu=${tu}&den=${den}` : `/api/admin/export?type=cham-cong&tu=${tu}&den=${den}&q=${encodeURIComponent(timkiem)}`}>Xuất Excel</a><a className="btn" target="_blank" rel="noopener" href={(view === 'cong' ? `/api/admin/report-export?tu=${tu}&den=${den}` : `/api/admin/export?type=cham-cong&tu=${tu}&den=${den}&q=${encodeURIComponent(timkiem)}`) + '&format=html'}>PDF / HTML</a>
-          <Drawer label="+ Chấm công thủ công" title="Chấm công thủ công" defaultOpen={!!searchParams?.loi}
+          {can(user, 'cham_cong.xuat') && <><a className="btn" href={view === 'cong' ? `/api/admin/report-export?tu=${tu}&den=${den}&club=${fClub}&nguon=cc` : `/api/admin/export?type=cham-cong&tu=${tu}&den=${den}&club=${fClub}&q=${encodeURIComponent(timkiem)}`}>Xuất Excel</a><a className="btn" target="_blank" rel="noopener" href={(view === 'cong' ? `/api/admin/report-export?tu=${tu}&den=${den}&club=${fClub}&nguon=cc` : `/api/admin/export?type=cham-cong&tu=${tu}&den=${den}&club=${fClub}&q=${encodeURIComponent(timkiem)}`) + '&format=html'}>PDF / HTML</a></>}
+          {can(user, 'cham_cong.sua') && <Drawer label="+ Chấm công thủ công" title="Chấm công thủ công" defaultOpen={!!searchParams?.loi}
             sub={'Dùng khi mất điện/wifi khiến giáo viên không tự chấm được. Gõ tên để chọn nhân viên; chọn lớp trong lịch để gắn đúng buổi (bỏ trống = "Lớp khác").'}>
             <ManualAddForm nvList={nvList || []} clubs={clubs || []} classes={classes} defaultNgay={today} />
-          </Drawer>
+          </Drawer>}
         </div>
       </div>
 
@@ -153,6 +155,7 @@ export default async function ChamCongPage({ searchParams }) {
           <div className="card">
             <form className="form-grid">
               <div><label>Tìm kiếm</label><input name="q" defaultValue={timkiem} autoComplete="off" placeholder="Tên, mã, club, lớp, khung giờ..." /></div>
+              <div><label>Club</label><select name="club" defaultValue={fClub}><option value="">{user.allClubs ? 'Tất cả club' : 'Tất cả club phụ trách'}</option>{(clubs || []).map((c) => <option key={c.id} value={c.id}>{c.ten_club}</option>)}</select></div>
               <div><label>Từ ngày</label><input type="date" lang="en-GB" name="tu" defaultValue={tu} /></div>
               <div><label>Đến ngày</label><input type="date" lang="en-GB" name="den" defaultValue={den} /></div>
               <input type="hidden" name="tt" value={tt} /><input type="hidden" name="view" value={view} />
@@ -267,7 +270,7 @@ export default async function ChamCongPage({ searchParams }) {
                         <td>{r.gio_ra ? fmtTime(r.gio_ra) : <span className="muted">—</span>}</td>
                         <td>{typeof r.so_hoc_vien === 'number' ? r.so_hoc_vien : <span className="muted">—</span>}{r.so_hoc_vien === 0 ? <span className="warn-text"> (50%)</span> : null}</td>
                         <td>{quenRa ? <span className="badge warn">Quên chấm ra</span> : r.trang_thai === 'hoan_thanh' ? <span className="badge ok">Đủ công</span> : <span className="badge gray">Đang trong ca</span>}</td>
-                        <td><div className="row-actions"><a className="btn" style={{ height: 32 }} href={`/admin/cham-cong/${r.id}`}>Sửa</a><form action={xoaChamCong}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="ngay" value={r.ngay} /><button className="btn danger" style={{ height: 32 }}>Xoá</button></form></div></td>
+                        <td><div className="row-actions">{can(user, 'cham_cong.sua') && <a className="btn" style={{ height: 32 }} href={`/admin/cham-cong/${r.id}`}>Sửa</a>}{can(user, 'cham_cong.xoa') && <form action={xoaChamCong}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="ngay" value={r.ngay} /><button className="btn danger" style={{ height: 32 }}>Xoá</button></form>}</div></td>
                       </tr>
                     );
                   })}
@@ -305,7 +308,7 @@ export default async function ChamCongPage({ searchParams }) {
             {canXuLy.map((c) => (
               <div className="todo" key={c.id}>
                 <span><b>{c.ho_ten}</b> · {c.lop}<br /><span className="muted">vào {fmtTime(c.gio_vao)}, chưa có giờ ra</span></span>
-                <a className="btn" style={{ height: 32 }} href={`/admin/cham-cong/${c.id}`}>Bổ sung</a>
+                {can(user, 'cham_cong.sua') && <a className="btn" style={{ height: 32 }} href={`/admin/cham-cong/${c.id}`}>Bổ sung</a>}
               </div>
             ))}
           </div>

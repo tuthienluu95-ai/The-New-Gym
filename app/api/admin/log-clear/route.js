@@ -1,15 +1,17 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { isAdminToken, ADMIN_COOKIE } from '../../../../lib/auth';
+import { apiPerm, ghiLog } from '../../../../lib/guard';
 import { supabaseAdmin } from '../../../../lib/supabase';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req) {
-  if (!isAdminToken(cookies().get(ADMIN_COOKIE)?.value)) return new Response('Unauthorized', { status: 401 });
+  const { user, res } = await apiPerm('nhat_ky.xoa');
+  if (res) return res;
+  if (!user.allClubs) return new Response('Forbidden', { status: 403 });
   const form = await req.formData();
   const all = form.get('all');
   const truoc = form.get('truoc');
   const sb = supabaseAdmin();
+  await ghiLog(user, 'nhat_ky.xoa', all ? 'Xoá toàn bộ nhật ký chấm công' : 'Xoá nhật ký trước ' + truoc);
   if (all) {
     await sb.from('cham_cong_log').delete().not('id', 'is', null);
   } else if (truoc) {

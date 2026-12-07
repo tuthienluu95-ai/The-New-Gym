@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { chanKhiKhoa } from '../../../../lib/guard';
 import { fmtTime, vnMinutesOf, hmToMin } from '../../../../lib/time';
 
 export const dynamic = 'force-dynamic';
 const hhmm = (t) => (t || '').slice(0, 5);
 
 export async function POST(req) {
+  const khoa = await chanKhiKhoa(); if (khoa) return khoa;
   const { ma_nv, pin, tu, den } = await req.json();
   if (!ma_nv || !pin) return NextResponse.json({ ok: false, error: 'Vui lòng nhập mã nhân viên và PIN' }, { status: 400 });
 
