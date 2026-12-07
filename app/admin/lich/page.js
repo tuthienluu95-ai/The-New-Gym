@@ -20,7 +20,7 @@ export default async function LichPage({ searchParams }) {
 
   const [{ data: clubs }, { data: nvList }, { data: allLop }] = await Promise.all([
     sb.from('clubs').select('id, ma_club, ten_club').order('ma_club').then((r) => ({ data: locClubs(user, r.data) })),
-    sb.from('nhan_vien').select('id, ma_nv, ho_ten').eq('trang_thai', 'dang_lam').order('ma_nv'),
+    applyClub(sb.from('nhan_vien').select('id, ma_nv, ho_ten').eq('trang_thai', 'dang_lam').order('ma_nv'), 'club_chinh_id', user.allClubs ? null : clubFilter(user, null)),
     sb.from('lich_lop').select('ten_lop'),
   ]);
   const lopList = Array.from(new Set((allLop || []).map((x) => x.ten_lop).filter(Boolean))).sort();

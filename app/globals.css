@@ -325,3 +325,15 @@ body{background-image:none}
 .qt-check { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-weight: 400; cursor: pointer; }
 .qt-check input { width: 17px; height: 17px; flex: none; }
 .qt-clubs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 12px; }
+
+/* ---- Menu điện thoại + biểu ngữ khoá web (PV-261207-01) ---- */
+.sb-toggle{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
+.sb-overlay{display:none}
+.hamb{cursor:pointer;flex:0 0 auto}
+.khoa-banner{display:block;background:#E0567A;color:#fff;padding:10px 20px;font-weight:600;font-size:14px;text-decoration:none}
+.tag{white-space:nowrap}
+@media(max-width:1000px){
+  .sb-toggle:checked ~ .sidebar{left:0}
+  .sb-toggle:checked ~ .sb-overlay{display:block;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:49}
+  .pop{position:fixed;top:60px;left:8px;right:8px;width:auto !important}
+}

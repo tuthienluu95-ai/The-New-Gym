@@ -7,8 +7,9 @@ import { ghiLog, docKhoaWeb } from '../../../../lib/guard';
 import { reqMeta } from '../../../../lib/chamlog';
 
 export const dynamic = 'force-dynamic';
-const GIOI_HAN = 5;      // số lần sai tối đa
-const KHUNG_PHUT = 15;   // trong bao nhiêu phút
+const GIOI_HAN = 5;       // số lần sai tối đa cho 1 cặp (IP + tên đăng nhập)
+const GIOI_HAN_IP = 30;   // trần chung cho cả 1 IP (cả văn phòng dùng chung Wi-Fi)
+const KHUNG_PHUT = 15;    // trong bao nhiêu phút
 
 export async function POST(req) {
   const form = await req.formData();
@@ -23,12 +24,17 @@ export async function POST(req) {
     return back(code);
   };
 
-  // chống dò mật khẩu: đếm lần sai theo IP trong 15 phút
+  // chống dò mật khẩu: khoá theo cặp (IP + tên) để 1 người gõ sai không khoá lây cả Wi-Fi;
+  // thêm trần chung cao hơn cho cả IP để chặn dò nhiều tên một lúc
   if (meta.ip) {
     const since = new Date(Date.now() - KHUNG_PHUT * 60000).toISOString();
-    const { count } = await sb.from('nhat_ky_admin').select('id', { count: 'exact', head: true })
-      .eq('hanh_dong', 'dang_nhap').eq('ket_qua', 'that_bai').eq('ip', meta.ip).gte('created_at', since);
-    if ((count || 0) >= GIOI_HAN) return back('nhieu');
+    const dem = (q) => q.eq('hanh_dong', 'dang_nhap').eq('ket_qua', 'that_bai').eq('ip', meta.ip).gte('created_at', since);
+    const tat = () => sb.from('nhat_ky_admin').select('id', { count: 'exact', head: true });
+    const [{ count: cTen }, { count: cIp }] = await Promise.all([
+      dem(tat()).eq('ten_dang_nhap', ten || 'khan-cap'),
+      dem(tat()),
+    ]);
+    if ((cTen || 0) >= GIOI_HAN || (cIp || 0) >= GIOI_HAN_IP) return back('nhieu');
   }
   if (!password) return fail('Thiếu mật khẩu');
 

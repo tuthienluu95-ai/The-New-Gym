@@ -7,6 +7,7 @@ export default function QuyenForm({ quyen = [], tatCaClub = false, clubs = [], d
   const [sel, setSel] = useState(new Set(quyen));
   const [all, setAll] = useState(!!tatCaClub);
   const [laOwner, setLaOwner] = useState(!!owner);
+  const [soClub, setSoClub] = useState(clubs.length);
   const duoc = (k) => !choPhep || choPhep.includes(k);
   // tick quyền thao tác -> tự tick "xem" cùng mục; bỏ "xem" -> bỏ các quyền thao tác của mục đó
   const bat = (k, v) => {
@@ -54,9 +55,12 @@ export default function QuyenForm({ quyen = [], tatCaClub = false, clubs = [], d
               <div className="qt-clubs">
                 {dsClub.length === 0 && <span className="muted">Chưa có club nào.</span>}
                 {dsClub.map((c) => (
-                  <label key={c.id} className="qt-check"><input type="checkbox" name="clubs" value={c.id} defaultChecked={clubs.includes(String(c.id))} /> {c.ten_club}</label>
+                  <label key={c.id} className="qt-check"><input type="checkbox" name="clubs" value={c.id} defaultChecked={clubs.includes(String(c.id))} onChange={(e) => setSoClub((n) => n + (e.target.checked ? 1 : -1))} /> {c.ten_club}</label>
                 ))}
               </div>
+            )}
+            {(sel.size === 0 || (!all && soClub === 0)) && (
+              <p className="warn-text" style={{ margin: '6px 0 0', fontSize: 13 }}>⚠ {sel.size === 0 ? 'Chưa tick quyền nào' : 'Chưa chọn club nào'} — tài khoản này đăng nhập sẽ không xem được gì.</p>
             )}
             {!all && <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>Chỉ thấy chấm công, lịch, nhân viên, nhật ký của các club được tick.</p>}
           </fieldset>

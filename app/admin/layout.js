@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { requirePerm, can, clubFilter, applyClub } from '../../lib/guard';
+import { requirePerm, can, clubFilter, applyClub, docKhoaWeb } from '../../lib/guard';
 import { QUYEN_TRANG } from '../../lib/quyen';
 import { supabaseAdmin } from '../../lib/supabase';
 import { vnParts } from '../../lib/time';
@@ -41,10 +41,12 @@ export default async function AdminLayout({ children }) {
     canXuLy = count || 0;
   } catch {}
 
+  const khoa = user.owner ? await docKhoaWeb() : { bat: false };
   const isActive = (href) => href === '/admin' ? path === '/admin' : path.startsWith(href);
 
   return (
     <div className="app-shell">
+      <input type="checkbox" id="sb-toggle" className="sb-toggle" aria-hidden="true" />
       <aside className="sidebar">
         <div className="sb-brand">
           <img className="sb-logo-img" src="/logo.png" alt="The New Gym" />
@@ -63,11 +65,18 @@ export default async function AdminLayout({ children }) {
         ))}
         <div className="sb-foot">Đồng bộ dữ liệu<br />Tự sao lưu mỗi ngày</div>
       </aside>
+      <label htmlFor="sb-toggle" className="sb-overlay" aria-label="Đóng menu" />
 
       <div className="main-col">
         <header className="topbar">
+          <label htmlFor="sb-toggle" className="hamb icon-btn" aria-label="Mở menu">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </label>
           <Topbar initialCount={canXuLy} who={{ ho_ten: user.ho_ten, ten: user.ten, owner: user.owner }} />
         </header>
+        {khoa.bat && (
+          <a href="/admin/quan-tri" className="khoa-banner">🔒 Web đang KHOÁ — nhân viên và trang quét QR đang bị chặn. Bấm để mở lại.</a>
+        )}
         <main className="wrap2">{children}</main>
       </div>
     </div>
